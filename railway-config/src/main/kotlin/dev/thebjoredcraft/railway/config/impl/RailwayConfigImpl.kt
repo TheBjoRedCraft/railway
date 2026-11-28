@@ -8,6 +8,7 @@ import org.spongepowered.configurate.CommentedConfigurationNode
 import org.spongepowered.configurate.ConfigurationNode
 import org.spongepowered.configurate.ConfigurationOptions
 import org.spongepowered.configurate.gson.GsonConfigurationLoader
+import org.spongepowered.configurate.yaml.NodeStyle
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
 import java.nio.file.Files
 import java.nio.file.Path
@@ -38,6 +39,8 @@ internal class RailwayConfigImpl<T : Any>(
             RailwayConfigFormat.YAML -> {
                 val loader = YamlConfigurationLoader.builder()
                     .path(actualPath)
+                    .nodeStyle(NodeStyle.BLOCK)
+                    .indent(2)
                     .defaultOptions(options)
                     .build()
 

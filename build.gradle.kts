@@ -6,7 +6,7 @@ plugins {
 
 allprojects {
     group = "dev.thebjoredcraft.railway"
-    version = "1.1.3"
+    version = "1.1.4"
 }
 
 subprojects {
