@@ -21,7 +21,7 @@ internal class RailwayConfigImpl<T : Any>(
     private val serializers = RailwayConfigSerializerRegistry.buildSerializers()
 
     @Suppress("UNCHECKED_CAST")
-    private val mapper = mapperFactory.get(defaultValue::class.java as Class<T>)
+    private val mapper = mapperFactory.get(defaultValue::class.java as Class<T>, serializers)
     private val state = AtomicReference(defaultValue)
 
     private val loadNode: () -> ConfigurationNode
