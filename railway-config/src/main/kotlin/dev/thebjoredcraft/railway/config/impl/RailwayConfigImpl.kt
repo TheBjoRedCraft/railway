@@ -15,25 +15,14 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.atomic.AtomicReference
 
-private val mapperFactory =
-    ObjectMapper.factoryBuilder().addDiscoverer(dataClassFieldDiscoverer()).build()
-private val serializers = TypeSerializerCollection.builder()
-    .registerAll(TypeSerializerCollection.defaults())
-    .register(EnumValueSerializer)
-    .register(FileSerializer)
-    .register(PathSerializer)
-    .register(PatternSerializer)
-    .register(UriSerializer)
-    .register(UrlSerializer)
-    .register(UuidSerializer)
-    .registerAnnotatedObjects(mapperFactory)
-    .build()
-
 internal class RailwayConfigImpl<T : Any>(
     override val path: Path,
     override val format: RailwayConfigFormat,
     private val defaultValue: T
 ) : RailwayConfig<T> {
+    private val mapperFactory = RailwayConfigSerializerRegistry.buildMapperFactory()
+    private val serializers = RailwayConfigSerializerRegistry.buildSerializers()
+
     @Suppress("UNCHECKED_CAST")
     private val mapper = mapperFactory.get(defaultValue::class.java as Class<T>)
     private val state = AtomicReference(defaultValue)
