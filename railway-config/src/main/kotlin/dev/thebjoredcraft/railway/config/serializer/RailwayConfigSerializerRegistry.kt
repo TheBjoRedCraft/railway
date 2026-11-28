@@ -17,16 +17,14 @@ object RailwayConfigSerializerRegistry {
         .register(UrlSerializer)
         .register(UuidSerializer)
 
-    private val mapperDiscoverers = mutableListOf(
-        dataClassFieldDiscoverer()
-    )
+    private val mapperDiscoverers = mutableListOf<FieldDiscoverer<*>>()
 
     fun <T : Any> register(type: Class<T>, serializer: TypeSerializer<in T>) {
         serializerBuilder.register(type, serializer)
     }
 
     fun register(discoverer: FieldDiscoverer<*>) {
-        mapperDiscoverers.add(discoverer)
+        mapperDiscoverers.add(0, discoverer)
     }
 
     internal fun buildSerializers(): TypeSerializerCollection =
@@ -34,6 +32,7 @@ object RailwayConfigSerializerRegistry {
 
     internal fun buildMapperFactory(): ObjectMapper.Factory =
         ObjectMapper.factoryBuilder()
+            .addDiscoverer(dataClassFieldDiscoverer())
             .apply {
                 mapperDiscoverers.forEach(::addDiscoverer)
             }

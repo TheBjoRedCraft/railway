@@ -2,14 +2,11 @@ package dev.thebjoredcraft.railway.config.impl
 
 import dev.thebjoredcraft.railway.config.RailwayConfig
 import dev.thebjoredcraft.railway.config.RailwayConfigFormat
-import dev.thebjoredcraft.railway.config.serializer.*
+import dev.thebjoredcraft.railway.config.serializer.RailwayConfigSerializerRegistry
 import org.spongepowered.configurate.BasicConfigurationNode
 import org.spongepowered.configurate.CommentedConfigurationNode
 import org.spongepowered.configurate.ConfigurationNode
 import org.spongepowered.configurate.gson.GsonConfigurationLoader
-import org.spongepowered.configurate.kotlin.dataClassFieldDiscoverer
-import org.spongepowered.configurate.objectmapping.ObjectMapper
-import org.spongepowered.configurate.serialize.TypeSerializerCollection
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
 import java.nio.file.Files
 import java.nio.file.Path
