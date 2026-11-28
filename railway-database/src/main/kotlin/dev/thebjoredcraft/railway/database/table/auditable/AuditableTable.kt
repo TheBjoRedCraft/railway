@@ -1,9 +1,13 @@
 package dev.thebjoredcraft.railway.database.table.auditable
 
+import dev.thebjoredcraft.railway.database.table.MariaDBUpdateHook
 import dev.thebjoredcraft.railway.database.table.PostgreSQLUpdateHook
-import dev.thebjoredcraft.railway.database.table.column.CurrentOffsetDateTime
-import dev.thebjoredcraft.railway.database.table.column.offsetDateTime
+import dev.thebjoredcraft.railway.database.table.column.time.CurrentOffsetDateTime
+import dev.thebjoredcraft.railway.database.table.column.time.offsetDateTime
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.vendors.MysqlDialect
+import org.jetbrains.exposed.v1.core.vendors.PostgreSQLDialect
+import org.jetbrains.exposed.v1.core.vendors.currentDialect
 
 open class AuditableTable(name: String = "") : Table(name) {
     val createdAt = offsetDateTime("created_at")
@@ -13,6 +17,17 @@ open class AuditableTable(name: String = "") : Table(name) {
 
     override fun createStatement(): List<String> {
         val statements = super.createStatement()
-        return PostgreSQLUpdateHook.modifyStatements(statements, this, updatedAt, tableName)
+
+        return when (currentDialect) {
+            is PostgreSQLDialect -> PostgreSQLUpdateHook.modifyStatements(
+                statements, this, updatedAt, tableName
+            )
+
+            is MysqlDialect -> MariaDBUpdateHook.modifyStatements(
+                statements, this, updatedAt, tableName
+            )
+
+            else -> statements
+        }
     }
 }

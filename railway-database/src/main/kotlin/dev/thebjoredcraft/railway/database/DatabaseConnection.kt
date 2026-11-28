@@ -23,6 +23,7 @@ import kotlin.time.toJavaDuration
 object DatabaseConnection {
     private var database: R2dbcDatabase? = null
     private lateinit var configHolder: RailwayConfig<RailwayDatabaseConfig>
+    lateinit var type: DatabaseType
 
     fun create(
         type: DatabaseType,
@@ -53,6 +54,7 @@ object DatabaseConnection {
     )
 
     fun create(config: RailwayDatabaseConfig) {
+        type = config.type
         val connectionBuilder = when (config.type) {
             DatabaseType.POSTGRESQL -> PostgresqlConnectionFactory(
                 PostgresqlConnectionConfiguration.builder()
