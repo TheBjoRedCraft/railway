@@ -6,6 +6,7 @@ import dev.thebjoredcraft.railway.config.serializer.RailwayConfigSerializerRegis
 import org.spongepowered.configurate.BasicConfigurationNode
 import org.spongepowered.configurate.CommentedConfigurationNode
 import org.spongepowered.configurate.ConfigurationNode
+import org.spongepowered.configurate.ConfigurationOptions
 import org.spongepowered.configurate.gson.GsonConfigurationLoader
 import org.spongepowered.configurate.yaml.YamlConfigurationLoader
 import java.nio.file.Files
@@ -19,9 +20,11 @@ internal class RailwayConfigImpl<T : Any>(
 ) : RailwayConfig<T> {
     private val mapperFactory = RailwayConfigSerializerRegistry.buildMapperFactory()
     private val serializers = RailwayConfigSerializerRegistry.buildSerializers()
+    private val options: ConfigurationOptions =
+        ConfigurationOptions.defaults().serializers(serializers)
 
     @Suppress("UNCHECKED_CAST")
-    private val mapper = mapperFactory.get(defaultValue::class.java as Class<T>, serializers)
+    private val mapper = mapperFactory.get(defaultValue::class.java as Class<T>)
     private val state = AtomicReference(defaultValue)
 
     private val loadNode: () -> ConfigurationNode
@@ -35,9 +38,7 @@ internal class RailwayConfigImpl<T : Any>(
             RailwayConfigFormat.YAML -> {
                 val loader = YamlConfigurationLoader.builder()
                     .path(actualPath)
-                    .defaultOptions {
-                        it.serializers(serializers)
-                    }
+                    .defaultOptions(options)
                     .build()
 
                 loadNode = { loader.load() }
@@ -48,7 +49,7 @@ internal class RailwayConfigImpl<T : Any>(
             RailwayConfigFormat.JSON -> {
                 val loader = GsonConfigurationLoader.builder()
                     .path(actualPath)
-                    .defaultOptions { it.serializers(serializers) }
+                    .defaultOptions(options)
                     .build()
 
                 loadNode = { loader.load() }
@@ -78,8 +79,8 @@ internal class RailwayConfigImpl<T : Any>(
 
     override fun save() {
         val node = when (format) {
-            RailwayConfigFormat.YAML -> CommentedConfigurationNode.root()
-            RailwayConfigFormat.JSON -> BasicConfigurationNode.root()
+            RailwayConfigFormat.YAML -> CommentedConfigurationNode.root(options)
+            RailwayConfigFormat.JSON -> BasicConfigurationNode.root(options)
         }
 
         mapper.save(value, node)
