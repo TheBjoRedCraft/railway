@@ -3,15 +3,12 @@ package dev.thebjoredcraft.railway.test.redis
 import dev.thebjoredcraft.railway.redis.RedisConnection
 import dev.thebjoredcraft.railway.redis.config.RailwayRedisConfig
 import dev.thebjoredcraft.railway.redis.event.RedisEventBus
-import kotlinx.coroutines.async
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import java.time.Duration
 import java.util.*
 
-suspend fun main() {
+fun main() = runBlocking {
     RedisConnection.create(RailwayRedisConfig())
     println("Connected to redis.")
 
@@ -87,15 +84,20 @@ suspend fun main() {
     }
     println("Tested stream.")
 
-    coroutineScope {
-        val events = async { RedisEventBus.listen<RailwayRedisTestEvent>().take(1000).toList() }
+    val listener = RailwayRedisTestListener()
+    RedisEventBus.register(listener)
 
-        // number 0 is only sent until the listener is registered
-        while (RedisEventBus.publish(RailwayRedisTestEvent(user, 0)) == 0L) delay(10)
-        repeat(999) { RedisEventBus.publish(RailwayRedisTestEvent(user, it + 1)) }
+    // a failing listener must not stop the following events
+    RedisEventBus.publish(RailwayRedisTestEvent(user, -1))
+    repeat(1000) { check(RedisEventBus.publish(RailwayRedisTestEvent(user, it)) == 1L) }
+    repeat(1000) { check(listener.received.receive() == RailwayRedisTestEvent(user, it)) }
 
-        check(events.await() == List(1000) { RailwayRedisTestEvent(user, it) })
-    }
+    RedisConnection.reconnect(RailwayRedisConfig())
+    check(RedisEventBus.publish(RailwayRedisTestEvent(user, 1)) == 1L)
+    check(listener.received.receive().number == 1)
+
+    RedisEventBus.unregister(listener)
+    check(RedisEventBus.publish(RailwayRedisTestEvent(user, 2)) == 0L)
     println("Tested events.")
 
     RedisConnection.disconnect()

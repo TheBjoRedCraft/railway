@@ -3,15 +3,16 @@ package dev.thebjoredcraft.railway.redis.event
 import dev.thebjoredcraft.railway.redis.RedisConnection
 import dev.thebjoredcraft.railway.redis.serialization.RailwayCodec
 import dev.thebjoredcraft.railway.redis.serialization.railwayCodec
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.reactor.awaitSingle
-import org.redisson.api.RTopicReactive
+import org.redisson.api.RedissonClient
 
 object RedisEventBus {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val registrations = mutableMapOf<RedisListener<*>, RedisListenerRegistration<*>>()
+
     /**
      * Publishes the event to all listening instances, including this one.
      *
@@ -21,30 +22,44 @@ object RedisEventBus {
         publish(T::class.java, railwayCodec(), event)
 
     /**
-     * Listens to the event as long as the returned flow is collected.
-     * Has to be collected again after a reconnect.
+     * Registers the listener until it is unregistered, it also survives reconnects.
+     * Can be called before the connection is created.
      */
-    inline fun <reified T : RedisEvent> listen(): Flow<T> =
-        listen(T::class.java, railwayCodec())
+    inline fun <reified T : RedisEvent> register(listener: RedisListener<T>) =
+        register(listener, T::class.java, railwayCodec())
+
+    @Synchronized
+    fun unregister(listener: RedisListener<*>) {
+        registrations.remove(listener)?.unsubscribe(RedisConnection.redisClient != null)
+    }
 
     @PublishedApi
     internal suspend fun <T : RedisEvent> publish(
         type: Class<T>,
         codec: RailwayCodec<T>,
         event: T
-    ): Long = topic(type, codec).publish(event).awaitSingle()
+    ): Long {
+        val client = RedisConnection.redisClient ?: error("Redis is not connected.")
+        return client.reactive().getTopic(channelName(type), codec).publish(event).awaitSingle()
+    }
 
     @PublishedApi
-    internal fun <T : RedisEvent> listen(type: Class<T>, codec: RailwayCodec<T>): Flow<T> =
-        callbackFlow {
-            val topic = topic(type, codec)
-            val listenerId = topic.addListener(type) { _, event -> trySend(event) }.awaitSingle()
+    @Synchronized
+    internal fun <T : RedisEvent> register(
+        listener: RedisListener<T>,
+        type: Class<T>,
+        codec: RailwayCodec<T>
+    ) {
+        check(listener !in registrations) { "Listener is already registered." }
 
-            awaitClose { topic.removeListener(listenerId).subscribe() }
-        }.buffer(Channel.UNLIMITED)
-
-    private fun topic(type: Class<*>, codec: RailwayCodec<*>): RTopicReactive {
-        val client = RedisConnection.redisClient ?: error("Redis is not connected.")
-        return client.reactive().getTopic("railway:event:${type.name}", codec)
+        val registration = RedisListenerRegistration(listener, type, codec, scope)
+        RedisConnection.redisClient?.let { registration.subscribe(it) }
+        registrations[listener] = registration
     }
+
+    @Synchronized
+    internal fun subscribeAll(client: RedissonClient) =
+        registrations.values.forEach { it.subscribe(client) }
+
+    internal fun channelName(type: Class<*>) = "railway:event:${type.name}"
 }

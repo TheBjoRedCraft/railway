@@ -4,6 +4,7 @@ import dev.thebjoredcraft.railway.config.RailwayConfig
 import dev.thebjoredcraft.railway.config.RailwayConfigFormat
 import dev.thebjoredcraft.railway.config.manager.ConfigManager
 import dev.thebjoredcraft.railway.redis.config.RailwayRedisConfig
+import dev.thebjoredcraft.railway.redis.event.RedisEventBus
 import io.netty.util.concurrent.FastThreadLocalThread
 import org.redisson.Redisson
 import org.redisson.api.RedissonClient
@@ -45,7 +46,7 @@ object RedisConnection {
         redisConfig.password = config.password
 
         runCatching {
-            redisClient = Redisson.create(redisConfig)
+            redisClient = Redisson.create(redisConfig).also { RedisEventBus.subscribeAll(it) }
         }.onFailure {
             error("Failed to connect to the redis: ${it.message}")
         }
