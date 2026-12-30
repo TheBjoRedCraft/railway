@@ -5,8 +5,7 @@ plugins {
 }
 
 allprojects {
-    group = "dev.thebjoredcraft.railway"
-    version = "1.1.4"
+    group = "com.github.TheBjoRedCraft.railway"
 }
 
 subprojects {

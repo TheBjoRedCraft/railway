@@ -12,4 +12,6 @@ include("railway-config")
 include("railway-redis")
 include("railway-redis:railway-redis-ksp")
 
+include("railway-gradle-plugin")
+
 include("railway-test")
