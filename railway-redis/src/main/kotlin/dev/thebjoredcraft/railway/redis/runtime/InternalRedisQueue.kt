@@ -5,7 +5,7 @@ import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.redisson.api.RQueueReactive
 
-internal class InternalRedisQueue<T>(
+class InternalRedisQueue<T>(
     private val queue: RQueueReactive<T>
 ) : RedisQueue<T> {
     override suspend fun add(value: T): Boolean = queue.add(value).awaitSingle()

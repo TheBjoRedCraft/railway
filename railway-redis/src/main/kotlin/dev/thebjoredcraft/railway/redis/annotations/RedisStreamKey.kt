@@ -2,4 +2,4 @@ package dev.thebjoredcraft.railway.redis.annotations
 
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.SOURCE)
-annotation class RedisSet(val keyTemplate: String)
+annotation class RedisStreamKey(val keyTemplate: String)

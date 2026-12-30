@@ -6,12 +6,12 @@ import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.redisson.api.RBucketReactive
 import java.time.Duration
 
-internal class InternalRedisValue<T>(
+class InternalRedisValue<T>(
     private val bucket: RBucketReactive<T>
 ) : RedisValue<T> {
     override suspend fun get(): T? = bucket.get().awaitSingleOrNull()
     override suspend fun set(value: T, ttl: Duration?) {
-        if (ttl != null) bucket.set(value, ttl).awaitSingle() else bucket.set(value).awaitSingle()
+        if (ttl != null) bucket.set(value, ttl).awaitSingleOrNull() else bucket.set(value).awaitSingleOrNull()
     }
 
     override suspend fun getAndSet(value: T): T? = bucket.getAndSet(value).awaitSingleOrNull()

@@ -9,7 +9,7 @@ import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.redisson.api.RMapReactive
 import java.time.Duration
 
-internal class InternalRedisMap<K, V>(
+class InternalRedisMap<K, V>(
     private val map: RMapReactive<K, V>
 ) : RedisMap<K, V> {
     override suspend fun get(key: K): V? = map.get(key).awaitSingleOrNull()

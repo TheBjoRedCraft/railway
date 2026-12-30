@@ -5,15 +5,15 @@ import kotlinx.coroutines.reactive.awaitSingle
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import org.redisson.api.RDequeReactive
 
-internal class InternalRedisDeque<T>(
+class InternalRedisDeque<T>(
     private val deque: RDequeReactive<T>
 ) : RedisDeque<T> {
     override suspend fun addFirst(value: T) {
-        deque.addFirst(value).awaitSingle()
+        deque.addFirst(value).awaitSingleOrNull()
     }
 
     override suspend fun addLast(value: T) {
-        deque.addLast(value).awaitSingle()
+        deque.addLast(value).awaitSingleOrNull()
     }
 
     override suspend fun pollFirst(): T? = deque.pollFirst().awaitSingleOrNull()

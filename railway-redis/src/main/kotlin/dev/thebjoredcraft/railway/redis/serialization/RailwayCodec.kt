@@ -11,9 +11,9 @@ import org.redisson.client.protocol.Encoder
 import java.nio.charset.StandardCharsets
 
 @Suppress("UNCHECKED_CAST")
-internal class RailwayCodec<T>(
+class RailwayCodec<T>(
     private val serializer: KSerializer<T>,
-    private val json: Json = Json { ignoreUnknownKeys = true }
+    private val json: Json
 ) : BaseCodec() {
 
     private val encoder = Encoder { value: Any? ->

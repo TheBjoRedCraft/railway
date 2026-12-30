@@ -2,4 +2,4 @@ package dev.thebjoredcraft.railway.redis.annotations
 
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.SOURCE)
-annotation class RedisDeque(val keyTemplate: String)
+annotation class RedisSortedSetKey(val keyTemplate: String)

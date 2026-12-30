@@ -10,7 +10,7 @@ import kotlinx.coroutines.reactor.awaitSingle
 import org.redisson.api.RSetReactive
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class InternalRedisSet<T>(
+class InternalRedisSet<T>(
     private val set: RSetReactive<T>
 ) : RedisSet<T> {
     override suspend fun add(vararg values: T): Boolean =

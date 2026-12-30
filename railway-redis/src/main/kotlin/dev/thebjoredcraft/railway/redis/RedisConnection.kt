@@ -4,11 +4,13 @@ import dev.thebjoredcraft.railway.config.RailwayConfig
 import dev.thebjoredcraft.railway.config.RailwayConfigFormat
 import dev.thebjoredcraft.railway.config.manager.ConfigManager
 import dev.thebjoredcraft.railway.redis.config.RailwayRedisConfig
+import io.netty.util.concurrent.FastThreadLocalThread
 import org.redisson.Redisson
 import org.redisson.api.RedissonClient
 import org.redisson.api.RedissonReactiveClient
 import org.redisson.config.Config
 import java.nio.file.Path
+import kotlin.concurrent.thread
 
 object RedisConnection {
     private lateinit var configHolder: RailwayConfig<RailwayRedisConfig>
@@ -50,10 +52,11 @@ object RedisConnection {
     }
 
     inline fun <reified T> getRepository(): T {
+        val client = redisClient ?: error("Redis is not connected.")
         val repoName = T::class.java.name
         val implClass = Class.forName("${repoName}Impl")
         val constructor = implClass.getDeclaredConstructor(RedissonReactiveClient::class.java)
-        return constructor.newInstance(redisClient) as T
+        return constructor.newInstance(client.reactive()) as T
     }
 
     fun reconnect(config: RailwayRedisConfig = configHolder.reload()) {
@@ -62,7 +65,15 @@ object RedisConnection {
     }
 
     fun disconnect() {
-        redisClient?.shutdown()
+        val client = redisClient ?: return
+
+        // redisson waits for its own threads, so shutting down on one of them would deadlock
+        if (Thread.currentThread() is FastThreadLocalThread) {
+            thread { client.shutdown() }
+        } else {
+            client.shutdown()
+        }
+
         redisClient = null
     }
 }
