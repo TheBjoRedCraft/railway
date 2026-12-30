@@ -8,8 +8,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.reactor.awaitSingle
 import org.redisson.api.RedissonClient
+import org.slf4j.LoggerFactory
 
 object RedisEventBus {
+    private val logger = LoggerFactory.getLogger("RailwayRedis")
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val registrations = mutableMapOf<RedisListener<*>, RedisListenerRegistration<*>>()
 
@@ -20,6 +22,12 @@ object RedisEventBus {
      */
     suspend inline fun <reified T : RedisEvent> publish(event: T): Long =
         publish(T::class.java, railwayCodec(), event)
+
+    /**
+     * Publishes the event without waiting for the result, failures are only logged.
+     */
+    inline fun <reified T : RedisEvent> fireAndForget(event: T) =
+        fireAndForget(T::class.java, railwayCodec(), event)
 
     /**
      * Registers the listener until it is unregistered, it also survives reconnects.
@@ -44,6 +52,20 @@ object RedisEventBus {
     }
 
     @PublishedApi
+    internal fun <T : RedisEvent> fireAndForget(
+        type: Class<T>,
+        codec: RailwayCodec<T>,
+        event: T
+    ) {
+        runCatching {
+            val client = RedisConnection.redisClient ?: error("Redis is not connected.")
+            client.getTopic(channelName(type), codec).publishAsync(event).whenComplete { _, e ->
+                if (e != null) logFailure(type, e)
+            }
+        }.onFailure { logFailure(type, it) }
+    }
+
+    @PublishedApi
     @Synchronized
     internal fun <T : RedisEvent> register(
         listener: RedisListener<T>,
@@ -60,6 +82,9 @@ object RedisEventBus {
     @Synchronized
     internal fun subscribeAll(client: RedissonClient) =
         registrations.values.forEach { it.subscribe(client) }
+
+    private fun logFailure(type: Class<*>, cause: Throwable) =
+        logger.error("Failed to publish redis event ${type.name}", cause)
 
     internal fun channelName(type: Class<*>) = "railway:event:${type.name}"
 }

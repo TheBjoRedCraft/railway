@@ -96,10 +96,16 @@ fun main() = runBlocking {
     check(RedisEventBus.publish(RailwayRedisTestEvent(user, 1)) == 1L)
     check(listener.received.receive().number == 1)
 
+    RedisEventBus.fireAndForget(RailwayRedisTestEvent(user, 3))
+    check(listener.received.receive().number == 3)
+
     RedisEventBus.unregister(listener)
     check(RedisEventBus.publish(RailwayRedisTestEvent(user, 2)) == 0L)
     println("Tested events.")
 
     RedisConnection.disconnect()
     println("Disconnected from redis.")
+
+    // must only log, not throw
+    RedisEventBus.fireAndForget(RailwayRedisTestEvent(user, 4))
 }
