@@ -1,5 +1,7 @@
 plugins {
     kotlin("jvm")
+    kotlin("plugin.serialization") version "2.4.10"
+    id("com.google.devtools.ksp") version "2.3.16"
 }
 
 repositories {
@@ -8,6 +10,7 @@ repositories {
 
 dependencies {
     implementation(projects.railwayRedis)
+    ksp(projects.railwayRedis.railwayRedisKsp)
     implementation(projects.railwayDatabase)
     implementation("org.slf4j:slf4j-api:2.0.17")
     implementation("org.jetbrains.exposed:exposed-core:1.6.0")
