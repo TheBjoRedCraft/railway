@@ -1,10 +1,7 @@
 package dev.thebjoredcraft.railway.redis.ksp
 
 import com.google.devtools.ksp.processing.*
-import com.google.devtools.ksp.symbol.KSAnnotated
-import com.google.devtools.ksp.symbol.KSClassDeclaration
-import com.google.devtools.ksp.symbol.KSFunctionDeclaration
-import com.google.devtools.ksp.symbol.KSType
+import com.google.devtools.ksp.symbol.*
 import com.google.devtools.ksp.validate
 import java.io.OutputStreamWriter
 
@@ -14,118 +11,146 @@ class RedisRepositoryProcessor(
 ) : SymbolProcessor {
 
     override fun process(resolver: Resolver): List<KSAnnotated> {
-        val symbols =
-            resolver.getSymbolsWithAnnotation("dev.thebjoredcraft.railway.redis.annotations.RedisRepository")
-        val ret = symbols.filter { !it.validate() }.toList()
+        val (valid, invalid) = resolver
+            .getSymbolsWithAnnotation("$ANNOTATION_PACKAGE.RedisRepository")
+            .partition { it.validate() }
 
-        for (symbol in symbols.filterIsInstance<KSClassDeclaration>()) {
+        for (symbol in valid.filterIsInstance<KSClassDeclaration>()) {
+            if (symbol.classKind != ClassKind.INTERFACE || symbol.parentDeclaration != null) {
+                logger.error("@RedisRepository is only supported on top level interfaces", symbol)
+                continue
+            }
+
             generateRepositoryImpl(symbol)
         }
-        return ret
+
+        return invalid
     }
 
     private fun generateRepositoryImpl(classDecl: KSClassDeclaration) {
         val packageName = classDecl.packageName.asString()
         val interfaceName = classDecl.simpleName.asString()
         val implName = "${interfaceName}Impl"
+        val repoPrefix = classDecl.findAnnotation { it == "RedisRepository" }!!.firstArgument()
 
-        val repoAnnotation = classDecl.annotations.first {
-            it.shortName.asString() == "RedisRepository"
-        }
-        val repoPrefix = repoAnnotation.arguments.first().value.toString()
+        val functions = classDecl.getDeclaredFunctions()
+            .filter { it.isAbstract }
+            .mapNotNull { generateFunction(it, repoPrefix) }
+            .toList()
 
         val file = codeGenerator.createNewFile(
-            Dependencies(true, classDecl.containingFile!!),
+            Dependencies(false, classDecl.containingFile!!),
             packageName,
             implName
         )
 
         OutputStreamWriter(file, Charsets.UTF_8).use { writer ->
-            writer.write("package $packageName\n\n")
-            writer.write("import dev.thebjoredcraft.railway.redis.runtime.*\n")
-            writer.write("import dev.thebjoredcraft.railway.redis.api.*\n")
-            writer.write("import org.redisson.api.RedissonReactiveClient\n")
-            writer.write("import java.util.UUID\n\n")
-
-            writer.write("class $implName(\n")
-            writer.write("    private val client: RedissonReactiveClient\n")
-            writer.write(") : $interfaceName {\n\n")
-
-            for (func in classDecl.declarations.filterIsInstance<KSFunctionDeclaration>()) {
-                val funcName = func.simpleName.asString()
-                val parameters = func.parameters
-
-                val annotation = func.annotations.firstOrNull {
-                    it.shortName.asString().startsWith("Redis")
-                } ?: continue
-
-                val annotationName = annotation.shortName.asString()
-                val keyTemplateArg = annotation.arguments.first().value.toString()
-
-                var resolvedKeyExpr: String
-                var template = keyTemplateArg
-                for (param in parameters) {
-                    val pName = param.name?.asString() ?: continue
-                    template = template.replace("{$pName}", "\$$pName")
-                }
-                resolvedKeyExpr = if (repoPrefix.isNotEmpty()) {
-                    "\"$repoPrefix:$template\""
-                } else {
-                    "\"$template\""
-                }
-
-                val paramListStr = parameters.joinToString(", ") { p ->
-                    val pName = p.name?.asString()
-                    val pType = p.type.resolve().toTypeName()
-                    "$pName: $pType"
-                }
-
-                writer.write("    override fun $funcName($paramListStr) {\n")
-
-                when (annotationName) {
-                    "RedisBucket" -> {
-                        writer.write("        val key = $resolvedKeyExpr\n")
-                        writer.write("        val bucket = client.getBucket<Any>(key)\n")
-                        writer.write("        return InternalRedisValue(bucket as org.redisson.api.RBucketReactive<Any>)\n")
-                    }
-
-                    "RedisMap" -> {
-                        writer.write("        val key = $resolvedKeyExpr\n")
-                        writer.write("        val map = client.getMap<Any, Any>(key)\n")
-                        writer.write("        return InternalRedisMap(map as org.redisson.api.RMapReactive<Any, Any>)\n")
-                    }
-
-                    "RedisSet" -> {
-                        writer.write("        val key = $resolvedKeyExpr\n")
-                        writer.write("        val set = client.getSet<Any>(key)\n")
-                        writer.write("        return InternalRedisSet(set as org.redisson.api.RSetReactive<Any>)\n")
-                    }
-
-                    "RedisQueue" -> {
-                        writer.write("        val key = $resolvedKeyExpr\n")
-                        writer.write("        val queue = client.getQueue<Any>(key)\n")
-                        writer.write("        return InternalRedisQueue(queue as org.redisson.api.RQueueReactive<Any>)\n")
-                    }
-
-                    "RedisStream" -> {
-                        writer.write("        val key = $resolvedKeyExpr\n")
-                        writer.write("        val stream = client.getStream<String, Any>(key)\n")
-                        writer.write("        return InternalRedisStream(stream as org.redisson.api.RStreamReactive<String, Any>)\n")
-                    }
-
-                    else -> {
-                        logger.error("Unsupported annotation $annotationName", func)
-                    }
-                }
-                writer.write("    }\n\n")
+            if (packageName.isNotEmpty()) {
+                writer.write("package $packageName\n\n")
             }
 
+            writer.write("import dev.thebjoredcraft.railway.redis.runtime.*\n")
+            writer.write("import dev.thebjoredcraft.railway.redis.serialization.*\n")
+            writer.write("import org.redisson.api.RedissonReactiveClient\n\n")
+
+            writer.write("internal class $implName(\n")
+            writer.write("    private val client: RedissonReactiveClient\n")
+            writer.write(") : $interfaceName {\n")
+            writer.write(functions.joinToString("\n"))
             writer.write("}\n")
         }
     }
 
+    private fun generateFunction(func: KSFunctionDeclaration, repoPrefix: String): String? {
+        val annotation = func.findAnnotation { it in STRUCTURES }
+
+        if (annotation == null) {
+            logger.error("Missing redis key annotation, e.g. @RedisBucketKey", func)
+            return null
+        }
+
+        val structure = STRUCTURES.getValue(annotation.shortName.asString())
+        val returnType = func.returnType!!.resolve()
+
+        if (returnType.declaration.qualifiedName?.asString() != "$API_PACKAGE.${structure.type}") {
+            logger.error("@${annotation.shortName.asString()} requires the return type ${structure.type}", func)
+            return null
+        }
+
+        val key = resolveKey(func, repoPrefix, annotation.firstArgument()) ?: return null
+        val parameters = func.parameters.joinToString(", ") {
+            "${it.name!!.asString()}: ${it.type.resolve().toTypeName()}"
+        }
+        val typeArguments = returnType.toTypeArguments()
+
+        return """
+            |    override fun ${func.simpleName.asString()}($parameters): ${returnType.toTypeName()} =
+            |        Internal${structure.type}(client.${structure.getter}("$key", ${structure.codec}$typeArguments()))
+            |""".trimMargin()
+    }
+
+    private fun resolveKey(func: KSFunctionDeclaration, repoPrefix: String, template: String): String? {
+        val parameters = func.parameters.map { it.name!!.asString() }
+        val key = if (repoPrefix.isNotEmpty()) "$repoPrefix:$template" else template
+        val unknown = PLACEHOLDER.findAll(key).map { it.groupValues[1] }.filter { it !in parameters }.toList()
+
+        if (unknown.isNotEmpty()) {
+            logger.error("Unknown placeholders in redis key: ${unknown.joinToString()}", func)
+            return null
+        }
+
+        return key
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("$", "\\$")
+            .replace(PLACEHOLDER) { "\${${it.groupValues[1]}}" }
+    }
+
+    private fun KSClassDeclaration.getDeclaredFunctions() =
+        declarations.filterIsInstance<KSFunctionDeclaration>()
+
+    private fun KSAnnotated.findAnnotation(predicate: (String) -> Boolean) = annotations.firstOrNull {
+        predicate(it.shortName.asString()) &&
+                it.annotationType.resolve().declaration.packageName.asString() == ANNOTATION_PACKAGE
+    }
+
+    private fun KSAnnotation.firstArgument() = arguments.first().value.toString()
+
     private fun KSType.toTypeName(): String {
-        return this.declaration.qualifiedName?.asString() ?: "Any"
+        val name = declaration.qualifiedName?.asString() ?: "Any"
+        return name + toTypeArguments() + if (isMarkedNullable) "?" else ""
+    }
+
+    private fun KSType.toTypeArguments(): String {
+        if (arguments.isEmpty()) return ""
+
+        return arguments.joinToString(", ", "<", ">") {
+            val type = it.type?.resolve()?.toTypeName()
+
+            when {
+                type == null || it.variance == Variance.STAR -> "*"
+                it.variance == Variance.INVARIANT -> type
+                else -> "${it.variance.label} $type"
+            }
+        }
+    }
+
+    private data class Structure(val type: String, val getter: String, val codec: String = "railwayCodec")
+
+    private companion object {
+        const val ANNOTATION_PACKAGE = "dev.thebjoredcraft.railway.redis.annotations"
+        const val API_PACKAGE = "dev.thebjoredcraft.railway.redis.api"
+
+        val PLACEHOLDER = Regex("\\{(\\w+)}")
+        val STRUCTURES = mapOf(
+            "RedisBucketKey" to Structure("RedisValue", "getBucket"),
+            "RedisDequeKey" to Structure("RedisDeque", "getDeque"),
+            "RedisMapKey" to Structure("RedisMap", "getMap", "railwayMapCodec"),
+            "RedisQueueKey" to Structure("RedisQueue", "getQueue"),
+            "RedisSetKey" to Structure("RedisSet", "getSet"),
+            "RedisSortedSetKey" to Structure("RedisSortedSet", "getScoredSortedSet"),
+            "RedisStreamKey" to Structure("RedisStream", "getStream", "railwayStreamCodec")
+        )
     }
 }
 

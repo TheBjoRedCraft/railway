@@ -1,19 +1,36 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     kotlin("jvm")
-    id("xyz.jpenilla.gremlin-gradle") version "0.0.9"
-    kotlin("plugin.serialization") version "2.4.10"
+    `java-library`
+    `maven-publish`
 }
 
 repositories {
     mavenCentral()
 }
 
-configurations {
-    compileOnly {
-        extendsFrom(configurations.runtimeDownload.get())
+dependencies {
+    compileOnly("com.google.devtools.ksp:symbol-processing-api:2.3.16")
+}
+
+// runs inside the gradle daemon of the user, which may be older than 25
+kotlin {
+    compilerOptions {
+        jvmTarget = JvmTarget.JVM_17
     }
 }
 
-dependencies {
-    runtimeDownload("com.google.devtools.ksp:symbol-processing-api:2.0.21-1.0.25")
+java {
+    targetCompatibility = JavaVersion.VERSION_17
+}
+
+publishing {
+    publications {
+        create<MavenPublication>("maven") {
+            artifactId = project.name
+            version = project.version.toString()
+            from(components["java"])
+        }
+    }
 }
